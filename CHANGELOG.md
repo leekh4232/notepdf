@@ -4,7 +4,12 @@
 
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
-## [미배포]
+## [0.19.0] - 2026-11-30
+
+### 추가
+- **VS Code를 띄우지 않고 명령줄에서 변환할 수 있습니다.** 확장 폴더의 `out/cli.js`를 Node.js로 실행합니다. `node cli.js convert <파일…>`은 `.ipynb` · `.md` · `.html`을 PDF로 바꾸고, `node cli.js note <파일…>`은 `.pdf`(또는 먼저 변환한 `.ipynb` · `.md` · `.html`)에 필기 영역을 붙입니다. 페이지는 PC에 설치된 Chrome · Chromium · Edge를 창 없이 띄워 그리며, VS Code에서 변환한 것과 같은 PDF가 나옵니다(텍스트 층 · 개요 · 페이지 나누기 포함). `.pdf`에 필기 영역만 붙일 때는 브라우저도 필요 없습니다. 설정은 VS Code 사용자 `settings.json`과 파일 위쪽의 가장 가까운 `.vscode/settings.json`에서 `notepdf.*`를 읽고, `--set <이름>=<값>`으로 덮어씁니다. 그 밖의 옵션은 `--password[=<비밀번호>]` · `--mark <all|hossam|jussam>` · `--source-password <비밀번호>` · `--no-user-settings` · `--chrome <경로>`(또는 환경 변수 `NOTEPDF_CHROME`)입니다. 저장한 PDF 경로를 표준 출력에 한 줄씩 찍고, 하나라도 실패하면 종료 코드 1로 끝납니다. 스크립트나 AI 에이전트가 VS Code 없이 변환할 때 씁니다. Node.js 18 이상이 필요합니다.
+
+## [0.18.0] - 2026-11-27
 
 ### 추가
 - **링크로 변환을 시작할 수 있습니다.** `vscode://leekh.ipynb-pdf-converter/convert?file=<절대 경로>`를 열면(터미널에서 macOS `open`, Windows `start`) 그 파일을 PDF로 변환합니다. `file`을 여러 번 쓰면 차례로 변환합니다. `&password=<비밀번호>`를 붙이면 그 비밀번호로 암호화하고, 값 없이 `&password`만 붙이면 **(비밀번호)** 명령과 같이 기본 비밀번호(`pdfPassword`)를 씁니다(비어 있으면 팝업으로 입력). `&mark=all`(통합) · `hossam`(호쌤) · `jussam`(쭈쌤)을 붙이면 **(강사 마크)** 명령처럼 그 강사 마크를 넣습니다. `teacherMode` 설정과 상관없이 쓸 수 있습니다. 스크립트나 AI 에이전트가 VS Code 밖에서 변환을 맡길 때 씁니다. 외부 웹 페이지가 이 링크를 열 수도 있으므로, VS Code에 열린 작업 폴더 안의 `.ipynb` · `.md` · `.html`만 변환합니다.

@@ -58,6 +58,7 @@ code --install-extension ipynb-pdf-converter-local.vsix --force
   - 비밀번호 명령으로 만든 PDF가 그 비밀번호로만 열린다.
   - 필기 영역 추가: 가로 원본 PDF와 세로 원본 PDF에 필기 영역이 맞게 붙고, `.ipynb` · `.md` 입력의 텍스트가 결과에 남는다. 비밀번호가 걸린 원본도 열린다.
   - 피드백 모드(`note.layoutMode: feedback`)에서 배너와 분리선이 나온다 (레이아웃을 건드렸다면 필수).
+  - 명령줄: `node out/cli.js convert <파일>`과 `node out/cli.js note <파일>`이 VS Code에서 만든 것과 같은 PDF를 낸다 (`src/convert.ts` · `src/notefile.ts` · `src/chrome.ts` · `src/cli.ts`를 건드렸다면 필수).
 - 직접 클릭할 수 없을 때는 `@vscode/test-electron`으로 별도 VS Code를 내려받아 확장을 띄우고, 테스트 스크립트에서 명령을 파일 URI로 호출한 뒤(여러 파일은 `(클릭한 Uri, 선택한 Uri[])`) 결과 PDF를 검사합니다. 텍스트는 PyMuPDF(`fitz`)로 `page.get_text()`와 `page.search_for()`로 확인합니다. 이때 함정이 세 가지 있습니다.
   - VS Code 터미널에서 실행하면 `ELECTRON_RUN_AS_NODE`가 설정돼 있어 Node로 뜹니다. `env -u ELECTRON_RUN_AS_NODE`로 실행합니다.
   - 최신 VS Code는 실행 파일이 `Contents/MacOS/Code`라서 `vscodeExecutablePath`를 직접 지정해야 합니다.
@@ -82,4 +83,5 @@ git add -A && git commit -m "<type>: <요약>" && git push origin main
 - 빌드: `npm run vendor`(테마 CSS · html2canvas 복사) → `npm run build`(esbuild로 `out/extension.js` 하나로 묶음). `vscode:prepublish`가 둘 다 실행합니다.
 - 텍스트 층용 한글 글꼴은 `media/fonts/NanumGothic.ttf`(SIL OFL, `media/fonts/NanumGothic-OFL.md`)입니다. PDF에는 쓰인 글자만 들어갑니다.
 - 필기 영역의 배치 규칙과 크기 상수는 `src/note.ts`, 명령 · 설정은 `src/notes.ts`에 있습니다. 필기 영역 명령의 알림 문구는 `vscode.l10n.t`로 쓰고 한글은 `l10n/bundle.l10n.ko.json`에 넣습니다.
-- 웹뷰 HTML은 `src/extension.ts`의 템플릿 문자열 안에 있습니다. 그 안의 정규식 역슬래시는 두 번 써야 합니다.
+- 변환 파이프라인(`src/convert.ts`)과 필기 영역 파이프라인(`src/notefile.ts`)은 `vscode`를 import하지 않습니다. 확장(`src/extension.ts` · `src/notes.ts`, 웹뷰로 캡처)과 명령줄(`src/cli.ts`, `src/chrome.ts`의 헤드리스 Chrome으로 캡처)이 함께 씁니다. `npm run build`가 `out/extension.js`와 `out/cli.js`를 둘 다 만듭니다.
+- 캡처 페이지 HTML은 `src/convert.ts`의 템플릿 문자열 안에 있습니다. 그 안의 정규식 역슬래시는 두 번 써야 합니다.

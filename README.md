@@ -42,6 +42,7 @@ Python도 Chromium도 설치하지 않습니다. VS Code 안에서 렌더링부�
 | 💬 **피드백 모드** | 원본 아래 배너 이미지, 필기 영역을 좌우로 나누는 분리선 |
 | 🔒 **비밀번호** | AES-256 암호화, 열람 비밀번호와 권한(인쇄 · 복사 · 수정 · 주석). 비밀번호 걸린 원본 PDF에도 필기 영역을 붙일 수 있음 |
 | 📦 **의존성 0** | Python · nbconvert · Playwright · Chromium 설치 불필요 |
+| ⌨️ **명령줄** | VS Code를 띄우지 않고 터미널에서 같은 변환을 실행. 스크립트 · AI 에이전트용 |
 | 🌐 **한국어 UI** | VS Code 표시 언어가 한국어면 한글, 그 외에는 영어 |
 
 ## 설치
@@ -111,6 +112,37 @@ start "" "vscode://leekh.ipynb-pdf-converter/convert?file=C:/절대/경로/문�
 | `mark` | `all`(통합) · `hossam`(호쌤) · `jussam`(쭈쌤). **(강사 마크)** 명령처럼 그 강사 마크를 넣음. `teacherMode`와 상관없음 |
 
 외부 웹 페이지도 이 링크를 열 수 있으므로, VS Code에 열린 작업 폴더 안의 `.ipynb` · `.md` · `.html`만 변환하고 그 밖의 경로는 오류 알림을 띄웁니다. 결과 파일 이름은 우클릭 변환과 같습니다.
+
+### 명령줄로 변환
+
+VS Code를 띄우지 않고 터미널에서 변환합니다. 스크립트나 AI 에이전트에게 맡길 때 씁니다. 확장을 설치하면 확장 폴더에 `out/cli.js`가 함께 들어 있고, Node.js 18 이상으로 실행합니다.
+
+```sh
+# macOS · Linux
+CLI="$(ls -d ~/.vscode/extensions/leekh.ipynb-pdf-converter-*/out/cli.js | tail -1)"
+node "$CLI" convert 문서.md 노트북.ipynb        # PDF로 변환
+node "$CLI" note 슬라이드.pdf 문서.md           # 필기 영역 추가
+```
+
+```powershell
+# Windows PowerShell
+$cli = (Get-ChildItem "$env:USERPROFILE\.vscode\extensions\leekh.ipynb-pdf-converter-*\out\cli.js" | Select-Object -Last 1).FullName
+node $cli convert 문서.md
+```
+
+| 옵션 | 하는 일 |
+|:--|:--|
+| `--password=<비밀번호>` | 그 비밀번호로 암호화. 값 없이 `--password`만 쓰면 `pdfPassword` 설정을 쓰고, 비어 있으면 오류 |
+| `--mark <all\|hossam\|jussam>` | 강사 마크(통합 · 호쌤 · 쭈쌤)를 넣음. `teacherMode`와 상관없음 |
+| `--source-password <비밀번호>` | `note`에서 비밀번호가 걸린 원본 PDF를 여는 비밀번호 |
+| `--set <이름>=<값>` | 설정 하나를 덮어씀. 이름은 `notepdf.`을 뺀 것. 예: `--set pdfTheme=dark --set note.lineGap=20` |
+| `--no-user-settings` | VS Code의 `settings.json`을 읽지 않고 기본값에서 시작 |
+| `--chrome <경로>` | 쓸 브라우저 실행 파일. 환경 변수 `NOTEPDF_CHROME`으로도 지정 |
+
+- 페이지는 PC에 설치된 Chrome · Chromium · Edge를 창 없이 띄워 그립니다. 결과는 VS Code에서 변환한 것과 같습니다. `.pdf`에 필기 영역만 붙일 때는 브라우저가 필요 없습니다.
+- 설정은 VS Code 사용자 `settings.json` → 파일 위쪽의 가장 가까운 `.vscode/settings.json` → `--set` 순서로 읽고, 뒤의 것이 앞의 것을 덮어씁니다. `openAfterConvert`는 적용하지 않습니다.
+- 저장한 PDF의 경로를 표준 출력에 한 줄씩 찍고, 진행 로그는 표준 오류로 냅니다. 하나라도 실패하면 종료 코드 1, 명령을 잘못 쓰면 2로 끝납니다.
+- 결과 파일 이름과 위치는 우클릭 변환과 같습니다. 같은 이름이 있으면 `이름 (1).pdf`처럼 번호를 붙입니다.
 
 `.md`의 `---`로 감싼 머리글(YAML front matter)은 PDF에 넣지 않습니다. 맨 위 머리글(예: `theme` · `title` · `layout`)과 Slidev 슬라이드마다 붙는 `layout: two-cols` 같은 블록이 모두 빠지고, 코드 블록 안의 예시는 그대로 남습니다.
 
