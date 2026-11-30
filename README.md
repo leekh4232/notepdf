@@ -22,7 +22,7 @@ Python도 Chromium도 설치하지 않습니다. VS Code 안에서 렌더링부�
 
 <br>
 
-![우클릭부터 PDF 저장까지: HTML 생성, Webview 렌더링, 캡처와 페이지 분할, pdf-lib 조립](media/readme/pipeline.png)
+![우클릭부터 PDF 저장까지: HTML 생성, Webview 렌더링, 캡처와 페이지 분할, pdf-lib 조립. 명령줄에서는 Chrome · Edge로 렌더링](media/readme/pipeline.png)
 
 > 아이티윌 이광호 강사의 수업용으로 만들었습니다. `nb_convert.py`와 같은 결과를 VS Code에서 냅니다.
 
