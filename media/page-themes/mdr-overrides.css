@@ -227,3 +227,15 @@ body,
   border-color: var(--border-color);
   color: var(--text-base);
 }
+
+/* mdr.css gives every blockquote an empty ::after block. html2canvas turns
+   pseudo-elements into real children in its clone, so the quote's last real
+   child stops matching :last-child there and gets its bottom margin back:
+   everything below is drawn about 10 px lower than the positions the page cuts
+   were measured at, and a line of text ends up split across two pages. The
+   empty block has no effect on the layout, so it is dropped (see the same
+   fix for .markdown-body in styles.css). */
+.mdr-content blockquote::after {
+  content: none !important;
+  display: none !important;
+}

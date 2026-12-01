@@ -633,6 +633,8 @@ ${config.frame === undefined ? `<div id="capture-root">${bodyHtml}</div>` : ''}
   // CSS px kept together at the top and bottom of a box (border + padding +
   // one line), so a page never ends with a bare box edge or an orphaned heading.
   const EDGE = 32;
+  // CSS px below a line of text that are kept with it (see collectKeepTogether).
+  const DESCENT = 2;
 
   // Ranges (CSS px from the top of #capture-root) a page may not cut through.
   // Mirrors how WeasyPrint paginates the same document in nb_convert.py: never
@@ -657,12 +659,34 @@ ${config.frame === undefined ? `<div id="capture-root">${bodyHtml}</div>` : ''}
       add(r.top, Math.min(r.bottom, r.top + EDGE));
       add(Math.max(r.top, r.bottom - EDGE), r.bottom);
     });
+    // Lines of text, and inline code: its chip (padding, border) reaches past
+    // the text rects of its line.
+    const lines = [];
     const range = root.ownerDocument.createRange();
     const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (!node.data.trim()) continue;
       range.selectNodeContents(node);
-      for (const r of range.getClientRects()) add(r.top, r.bottom);
+      for (const r of range.getClientRects()) lines.push(r);
+    }
+    root.querySelectorAll('code').forEach((el) => {
+      if (el.closest('pre')) return;
+      for (const r of el.getClientRects()) lines.push(r);
+    });
+    // html2canvas draws descenders up to about 1px below the rect of a line, so
+    // DESCENT px below it stay with the line — but never past the next place a
+    // cut can be pulled up to, or tightly set lines would chain into one block.
+    const tops = boxes.map((b) => b.top + rootTop).concat(lines.map((r) => r.top)).sort((a, b) => a - b);
+    for (const r of lines) {
+      let lo = 0;
+      let hi = tops.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (tops[mid] > r.bottom - 0.5) hi = mid;
+        else lo = mid + 1;
+      }
+      const next = lo < tops.length ? tops[lo] : Infinity;
+      add(r.top, Math.max(r.bottom, Math.min(r.bottom + DESCENT, next)));
     }
     return boxes;
   }
