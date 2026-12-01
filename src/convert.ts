@@ -248,11 +248,12 @@ export async function producePdf(
   vars: Record<string, string>,
   password: string | undefined,
   mark: Mark | undefined,
-  report: (message: string, fraction: number) => void
+  report: (message: string, fraction: number) => void,
+  source?: string // the text to convert instead of the file on disk (unsaved edits)
 ): Promise<{ buffer: Buffer; pages: number; warnings: number }> {
   const sourceDir = path.dirname(filePath);
   report('Rendering document…', 0.05);
-  const raw = await fs.readFile(filePath, 'utf-8');
+  const raw = source ?? (await fs.readFile(filePath, 'utf-8'));
   let warnings = 0;
   const warn = (warning: string) => {
     warnings++;
@@ -594,11 +595,28 @@ async function themedDocument(
   };
 }
 
+// Toolbar strings of the preview, in the VS Code display language.
+export interface PreviewLabels {
+  zoomOut: string;
+  zoomIn: string;
+  fitWidth: string;
+  outline: string;
+  print: string;
+  noHeadings: string;
+}
+
 // A live preview of a Markdown document in the PDF's theme: the same sheets and
 // DOM as the capture page, one continuous column at the PDF's content width,
-// without pagination, running header/footer or capture script. Scaled down to
-// fit a narrower panel.
-export async function buildPreviewHtml(mediaDir: string, bodyHtml: string, settings: Settings, cspSource: string): Promise<string> {
+// without pagination or running header/footer. A toolbar zooms, toggles an
+// outline sidebar that follows the scroll position, and asks the extension to
+// print (it posts { type: 'print' }).
+export async function buildPreviewHtml(
+  mediaDir: string,
+  bodyHtml: string,
+  settings: Settings,
+  cspSource: string,
+  labels: PreviewLabels
+): Promise<string> {
   const { inlineCss, htmlAttrs, bodyAttrs, content, background, captureWidth } = await themedDocument(mediaDir, bodyHtml, settings);
   const margin = resolveLayout(settings).margin;
   const csp = [
@@ -608,10 +626,33 @@ export async function buildPreviewHtml(mediaDir: string, bodyHtml: string, setti
     `script-src 'unsafe-inline'`,
     `font-src ${cspSource} data:`,
   ].join('; ');
-  const previewCss =
-    `html, body { background: ${background}; }\n` +
-    `body { padding: ${margin}px 0; }\n` +
-    `#capture-root { margin: 0 auto; transform-origin: top left; }`;
+  // The toolbar and outline take VS Code's colours; every rule is scoped to
+  // #np-… ids so the page theme sheets do not reach them and vice versa.
+  const previewCss = `
+html, body { height: 100%; overflow: hidden; background: ${background}; }
+#np-toolbar { position: fixed; top: 0; left: 0; right: 0; height: 34px; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 0 8px; box-sizing: border-box;
+  background: var(--vscode-editorWidget-background, #f3f3f3); color: var(--vscode-foreground, #333); border-bottom: 1px solid var(--vscode-panel-border, #ccc);
+  font: 13px/1 var(--vscode-font-family, sans-serif); }
+#np-toolbar button, #np-toolbar select { font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 4px; height: 24px; min-width: 26px; padding: 0 6px; cursor: pointer; margin: 0; }
+#np-toolbar button:hover, #np-toolbar select:hover { background: var(--vscode-toolbar-hoverBackground, rgba(0,0,0,.08)); }
+#np-toolbar button[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, rgba(0,0,0,.14)); border-color: var(--vscode-focusBorder, #0078d4); }
+#np-toolbar select { border-color: var(--vscode-dropdown-border, #ccc); background: var(--vscode-dropdown-background, #fff); color: var(--vscode-dropdown-foreground, #333); }
+#np-toolbar .np-spacer { flex: 1; }
+#np-toolbar .np-sep { width: 1px; height: 18px; background: var(--vscode-panel-border, #ccc); margin: 0 4px; }
+#np-viewer { position: fixed; top: 34px; left: 0; right: 0; bottom: 0; overflow: auto; background: ${background}; }
+body.np-outline-open #np-viewer { right: 260px; }
+#np-viewer > #capture-root { margin: ${margin}px auto; }
+#np-outline { position: fixed; top: 34px; right: 0; bottom: 0; width: 260px; overflow: auto; display: none; box-sizing: border-box; padding: 8px 0;
+  background: var(--vscode-sideBar-background, #f8f8f8); color: var(--vscode-sideBar-foreground, var(--vscode-foreground, #333));
+  border-left: 1px solid var(--vscode-panel-border, #ccc); font: 13px/1.4 var(--vscode-font-family, sans-serif); }
+body.np-outline-open #np-outline { display: block; }
+#np-outline a { display: block; padding: 3px 12px; color: inherit; text-decoration: none; border-left: 3px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#np-outline a:hover { background: var(--vscode-list-hoverBackground, rgba(0,0,0,.06)); }
+#np-outline a.np-current { border-left-color: var(--vscode-focusBorder, #0078d4); background: var(--vscode-list-activeSelectionBackground, rgba(0,120,212,.12)); color: var(--vscode-list-activeSelectionForeground, inherit); font-weight: 600; }
+#np-outline .np-empty { padding: 8px 12px; opacity: .7; }
+`;
+  const L = JSON.stringify(labels).replace(/</g, '\\u003c');
+  const esc = (text: string) => escapeAttr(text);
   return `<!DOCTYPE html>
 <html lang="en"${htmlAttrs}>
 <head>
@@ -620,24 +661,157 @@ export async function buildPreviewHtml(mediaDir: string, bodyHtml: string, setti
 <style>${inlineCss}\n${previewCss}</style>
 </head>
 <body${bodyAttrs}>
-<div id="capture-root">${content}</div>
+<div id="np-toolbar">
+  <button id="np-zoom-out" title="${esc(labels.zoomOut)}">−</button>
+  <select id="np-zoom" title="${esc(labels.fitWidth)}">
+    <option value="fit">${esc(labels.fitWidth)}</option>
+    <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+    <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
+    <option value="custom" hidden></option>
+  </select>
+  <button id="np-zoom-in" title="${esc(labels.zoomIn)}">+</button>
+  <span class="np-spacer"></span>
+  <button id="np-print" title="${esc(labels.print)}">🖨 ${esc(labels.print)}</button>
+  <span class="np-sep"></span>
+  <button id="np-toggle-outline" title="${esc(labels.outline)}" aria-pressed="false">☰ ${esc(labels.outline)}</button>
+</div>
+<div id="np-viewer"><div id="capture-root">${content}</div></div>
+<nav id="np-outline"></nav>
 <script>
 (function () {
   const vscode = acquireVsCodeApi();
-  const root = document.getElementById('capture-root');
+  const L = ${L};
   const width = ${captureWidth};
-  // CSS zoom keeps the layout at the PDF width (same line breaks) and shrinks
-  // it to the panel, so a narrow panel shows the page without scrolling sideways.
-  function fit() {
-    const available = document.documentElement.clientWidth - 16;
-    root.style.zoom = available < width ? String(available / width) : '';
+  const viewer = document.getElementById('np-viewer');
+  const root = document.getElementById('capture-root');
+  const outline = document.getElementById('np-outline');
+  const zoomSelect = document.getElementById('np-zoom');
+  const toggle = document.getElementById('np-toggle-outline');
+  const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  // Re-rendering replaces the page; the saved state keeps zoom, sidebar and place.
+  const state = Object.assign({ zoom: 'fit', outline: false, scroll: 0 }, vscode.getState() || {});
+  const save = () => vscode.setState(state);
+
+  // CSS zoom keeps the layout at the PDF width, so the line breaks stay those
+  // of the PDF at any zoom; 'fit' follows the panel width (never above 100%).
+  function currentScale() {
+    if (state.zoom === 'fit') return Math.min(1, Math.max(0.1, (viewer.clientWidth - 24) / width));
+    return Number(state.zoom);
   }
-  window.addEventListener('resize', fit);
-  fit();
-  const state = vscode.getState();
-  if (state && state.scrollY) window.scrollTo(0, state.scrollY);
-  // Re-rendering replaces the page; the saved state keeps the reader's place.
-  window.addEventListener('scroll', () => vscode.setState({ scrollY: window.scrollY }));
+  function applyZoom(keepPlace) {
+    const ratio = keepPlace && viewer.scrollHeight > 0 ? viewer.scrollTop / viewer.scrollHeight : null;
+    const scale = currentScale();
+    root.style.zoom = String(scale);
+    const preset = Array.from(zoomSelect.options).find((o) => o.value === String(state.zoom));
+    if (preset) {
+      zoomSelect.value = preset.value;
+    } else {
+      const custom = zoomSelect.querySelector('option[value="custom"]');
+      custom.textContent = Math.round(scale * 100) + '%';
+      zoomSelect.value = 'custom';
+    }
+    if (ratio !== null) viewer.scrollTop = ratio * viewer.scrollHeight;
+  }
+  function step(direction) {
+    const scale = currentScale();
+    const next = direction > 0 ? STEPS.find((s) => s > scale + 0.001) : STEPS.slice().reverse().find((s) => s < scale - 0.001);
+    if (next === undefined) return;
+    state.zoom = String(next);
+    applyZoom(true);
+    save();
+  }
+  document.getElementById('np-zoom-in').addEventListener('click', () => step(1));
+  document.getElementById('np-zoom-out').addEventListener('click', () => step(-1));
+  zoomSelect.addEventListener('change', () => {
+    if (zoomSelect.value === 'custom') return;
+    state.zoom = zoomSelect.value;
+    applyZoom(true);
+    save();
+  });
+  // Ctrl/Cmd + wheel and Ctrl/Cmd + '+' / '-' / '0', as in a PDF viewer.
+  viewer.addEventListener('wheel', (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    step(event.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+  window.addEventListener('keydown', (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    if (event.key === '=' || event.key === '+') { event.preventDefault(); step(1); }
+    else if (event.key === '-') { event.preventDefault(); step(-1); }
+    else if (event.key === '0') { event.preventDefault(); state.zoom = '1'; applyZoom(true); save(); }
+  });
+  window.addEventListener('resize', () => { if (state.zoom === 'fit') applyZoom(false); });
+
+  document.getElementById('np-print').addEventListener('click', () => vscode.postMessage({ type: 'print' }));
+
+  // Outline: the document's headings (the cover title is not one of them).
+  const headings = Array.from(root.querySelectorAll('h1, h2, h3, h4, h5, h6')).filter((h) => !h.closest('.pdf-cover') && h.textContent.trim());
+  const minLevel = headings.reduce((m, h) => Math.min(m, Number(h.tagName[1])), 6);
+  const links = headings.map((h) => {
+    const a = document.createElement('a');
+    a.textContent = h.textContent.trim();
+    a.title = a.textContent;
+    a.style.paddingLeft = 12 + (Number(h.tagName[1]) - minLevel) * 14 + 'px';
+    a.addEventListener('click', () => {
+      const top = h.getBoundingClientRect().top - viewer.getBoundingClientRect().top + viewer.scrollTop;
+      viewer.scrollTo({ top: Math.max(0, top - 8) });
+    });
+    outline.appendChild(a);
+    return a;
+  });
+  if (links.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'np-empty';
+    empty.textContent = L.noHeadings;
+    outline.appendChild(empty);
+  }
+  function setOutline(open) {
+    state.outline = open;
+    document.body.classList.toggle('np-outline-open', open);
+    toggle.setAttribute('aria-pressed', String(open));
+    if (state.zoom === 'fit') applyZoom(false);
+    markCurrent();
+  }
+  toggle.addEventListener('click', () => { setOutline(!state.outline); save(); });
+
+  // The current heading is the last one whose top has passed the top quarter
+  // of the viewer; at the very bottom it is the last heading.
+  let current = -1;
+  function markCurrent() {
+    if (headings.length === 0) return;
+    const viewTop = viewer.getBoundingClientRect().top;
+    const line = viewTop + Math.min(120, viewer.clientHeight / 4);
+    let index = 0;
+    headings.forEach((h, i) => { if (h.getBoundingClientRect().top <= line) index = i; });
+    if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 2) {
+      for (let i = headings.length - 1; i > index; i--) {
+        if (headings[i].getBoundingClientRect().top < viewTop + viewer.clientHeight) { index = i; break; }
+      }
+    }
+    if (index === current) return;
+    if (current >= 0) links[current].classList.remove('np-current');
+    current = index;
+    links[index].classList.add('np-current');
+    if (state.outline) {
+      const a = links[index];
+      if (a.offsetTop < outline.scrollTop || a.offsetTop + a.offsetHeight > outline.scrollTop + outline.clientHeight) {
+        outline.scrollTop = a.offsetTop - outline.clientHeight / 3;
+      }
+    }
+  }
+  let ticking = false;
+  viewer.addEventListener('scroll', () => {
+    state.scroll = viewer.scrollTop;
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(() => { ticking = false; markCurrent(); save(); });
+    }
+  });
+
+  setOutline(state.outline);
+  applyZoom(false);
+  viewer.scrollTop = state.scroll;
+  markCurrent();
 })();
 </script>
 </body>
