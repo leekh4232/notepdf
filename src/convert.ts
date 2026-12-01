@@ -442,7 +442,6 @@ export async function buildCaptureHtml(
   html2canvasUri: string
 ): Promise<string> {
   const { bodyHtml, settings, vars, markImage } = params;
-  const asset = (...segments: string[]) => path.join(mediaDir, ...segments);
   const layout = resolveLayout(settings);
   const running = {
     header: { text: expandPlaceholders(settings.headerText, vars), align: settings.headerAlign },
@@ -485,9 +484,42 @@ export async function buildCaptureHtml(
       },
     });
   }
+  const { inlineCss, htmlAttrs, bodyAttrs, content, background } = await themedDocument(mediaDir, bodyHtml, settings);
+
+  return buildWebviewHtml({
+    bodyHtml: content,
+    htmlAttrs,
+    bodyAttrs,
+    cspSource,
+    html2canvasUri,
+    inlineCss,
+    config: {
+      scale: settings.deviceScaleFactor,
+      pageW: layout.widthPx,
+      pageH: layout.heightPx,
+      margin: layout.margin,
+      background,
+      imageFormat: settings.imageFormat,
+      jpegQuality: settings.jpegQuality / 100,
+      ...running,
+      breakBeforeSelector,
+    },
+  });
+}
+
+// The page and code theme sheets, CSS variables, user overrides and the
+// attributes/wrapper the sheets expect. Shared by the capture page and the
+// Markdown preview, so both look the same.
+async function themedDocument(
+  mediaDir: string,
+  bodyHtml: string,
+  settings: Settings
+): Promise<{ inlineCss: string; htmlAttrs: string; bodyAttrs: string; content: string; background: string; captureWidth: number }> {
+  const asset = (...segments: string[]) => path.join(mediaDir, ...segments);
   const theme = resolveTheme(settings.codeTheme);
   const pageTheme = resolvePageTheme(settings.pdfTheme);
   const themeKey = theme.key;
+  const layout = resolveLayout(settings);
   const captureWidth = layout.widthPx - 2 * layout.margin;
 
   // Inline CSS into a <style> tag. html2canvas clones the DOM into an iframe
@@ -552,25 +584,64 @@ export async function buildCaptureHtml(
   const bodyAttrs = isMdr ? ' class="mdr-pre mdr"' : '';
   const content = isMdr ? `<article class="mdr-content">${bodyHtml}</article>` : bodyHtml;
 
-  return buildWebviewHtml({
-    bodyHtml: content,
+  return {
+    inlineCss: `${themeVars}\n${css}\n${userCss}`,
     htmlAttrs,
     bodyAttrs,
-    cspSource,
-    html2canvasUri,
-    inlineCss: `${themeVars}\n${css}\n${userCss}`,
-    config: {
-      scale: settings.deviceScaleFactor,
-      pageW: layout.widthPx,
-      pageH: layout.heightPx,
-      margin: layout.margin,
-      background: pageTheme.info.background,
-      imageFormat: settings.imageFormat,
-      jpegQuality: settings.jpegQuality / 100,
-      ...running,
-      breakBeforeSelector,
-    },
-  });
+    content,
+    background: pageTheme.info.background,
+    captureWidth,
+  };
+}
+
+// A live preview of a Markdown document in the PDF's theme: the same sheets and
+// DOM as the capture page, one continuous column at the PDF's content width,
+// without pagination, running header/footer or capture script. Scaled down to
+// fit a narrower panel.
+export async function buildPreviewHtml(mediaDir: string, bodyHtml: string, settings: Settings, cspSource: string): Promise<string> {
+  const { inlineCss, htmlAttrs, bodyAttrs, content, background, captureWidth } = await themedDocument(mediaDir, bodyHtml, settings);
+  const margin = resolveLayout(settings).margin;
+  const csp = [
+    `default-src 'none'`,
+    `img-src ${cspSource} data: blob:`,
+    `style-src ${cspSource} 'unsafe-inline'`,
+    `script-src 'unsafe-inline'`,
+    `font-src ${cspSource} data:`,
+  ].join('; ');
+  const previewCss =
+    `html, body { background: ${background}; }\n` +
+    `body { padding: ${margin}px 0; }\n` +
+    `#capture-root { margin: 0 auto; transform-origin: top left; }`;
+  return `<!DOCTYPE html>
+<html lang="en"${htmlAttrs}>
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="${csp}" />
+<style>${inlineCss}\n${previewCss}</style>
+</head>
+<body${bodyAttrs}>
+<div id="capture-root">${content}</div>
+<script>
+(function () {
+  const vscode = acquireVsCodeApi();
+  const root = document.getElementById('capture-root');
+  const width = ${captureWidth};
+  // CSS zoom keeps the layout at the PDF width (same line breaks) and shrinks
+  // it to the panel, so a narrow panel shows the page without scrolling sideways.
+  function fit() {
+    const available = document.documentElement.clientWidth - 16;
+    root.style.zoom = available < width ? String(available / width) : '';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+  const state = vscode.getState();
+  if (state && state.scrollY) window.scrollTo(0, state.scrollY);
+  // Re-rendering replaces the page; the saved state keeps the reader's place.
+  window.addEventListener('scroll', () => vscode.setState({ scrollY: window.scrollY }));
+})();
+</script>
+</body>
+</html>`;
 }
 
 interface WebviewConfig {

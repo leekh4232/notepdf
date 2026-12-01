@@ -78,6 +78,12 @@
         "command": "ipynb-pdf-converter.addNotesTeacherWithPassword",
         "title": "%note.cmd.addNotesTeacherWithPassword.title%",
         "category": "Note"
+      },
+      {
+        "command": "ipynb-pdf-converter.previewMarkdown",
+        "title": "%cmd.previewMarkdown.title%",
+        "category": "NotePDF",
+        "icon": "$(open-preview)"
       }
     ],
     "submenus": [
@@ -171,9 +177,18 @@
         {
           "command": "ipynb-pdf-converter.addNotesTeacherWithPassword",
           "when": "(resourceExtname == .pdf || resourceExtname == .ipynb || resourceExtname == .md || resourceExtname == .html) && config.notepdf.teacherMode"
+        },
+        {
+          "command": "ipynb-pdf-converter.previewMarkdown",
+          "when": "resourceExtname == .md"
         }
       ],
       "ipynb-pdf-converter.submenu": [
+        {
+          "command": "ipynb-pdf-converter.previewMarkdown",
+          "when": "resourceExtname == .md",
+          "group": "0_preview@0"
+        },
         {
           "command": "ipynb-pdf-converter.convertToPdf",
           "when": "resourceExtname == .ipynb || resourceExtname == .md || resourceExtname == .html",
@@ -215,6 +230,13 @@
           "command": "ipynb-pdf-converter.addNotesTeacherWithPassword",
           "when": "(resourceExtname == .pdf || resourceExtname == .ipynb || resourceExtname == .md || resourceExtname == .html) && config.notepdf.teacherMode",
           "group": "2_teacher@3"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "ipynb-pdf-converter.previewMarkdown",
+          "when": "resourceExtname == .md",
+          "group": "navigation"
         }
       ]
     },

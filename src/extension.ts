@@ -4,6 +4,7 @@ import { promises as fs } from 'fs';
 import { CaptureParams, CaptureResult, Host, OutlineItem, TextRun, buildCaptureHtml, isSupported, localDate, producePdf, readSettings, expandPlaceholders, uniquePdfPath, Settings } from './convert';
 import { pickMark, registerNoteCommands } from './notes';
 import { Mark, parseMark } from './marks';
+import { registerPreview } from './preview';
 
 let outputChannel: vscode.OutputChannel;
 
@@ -63,6 +64,8 @@ export function activate(context: vscode.ExtensionContext): void {
     const { buffer } = await producePdf(hostFor(context, token), filePath, settings, vars, undefined, undefined, onProgress);
     return buffer;
   });
+
+  registerPreview(context, (line) => outputChannel.appendLine(line));
 
   context.subscriptions.push(vscode.window.registerUriHandler({ handleUri: (uri) => handleConvertUri(context, uri) }));
 
