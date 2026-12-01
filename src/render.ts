@@ -169,7 +169,16 @@ function frontMatterEnd(lines: string[], start: number, atHead: boolean): number
 }
 
 function markdownCellHtml(html: string, cls = ''): string {
-  return `<div class="jp-Cell jp-MarkdownCell${cls}"><div class="jp-Cell-inputWrapper"><div class="markdown-body">${html}</div></div></div>`;
+  return `<div class="jp-Cell jp-MarkdownCell${cls}"><div class="jp-Cell-inputWrapper"><div class="markdown-body">${markFeedbackQuotes(html)}</div></div></div>`;
+}
+
+// Feedback documents wrap each note in "<!-- feedback round=1 kind=note -->"
+// ... "<!-- /feedback -->". The kind (verdict, note, critical) becomes a class
+// on the quote that follows, so the page theme can colour the box by kind.
+const FEEDBACK_QUOTE = /(<!--\s*feedback\b[^>]*?\bkind=([\w-]+)[^>]*-->\s*)<blockquote>/g;
+
+function markFeedbackQuotes(html: string): string {
+  return html.replace(FEEDBACK_QUOTE, '$1<blockquote class="feedback feedback-$2">');
 }
 
 function renderCell(cell: Cell, language: string, options: RenderOptions, cls: string): string {

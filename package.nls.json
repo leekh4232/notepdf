@@ -10,7 +10,7 @@
   "config.pdfTheme.enum.0": "Default: GitHub document style (github-markdown.css)",
   "config.pdfTheme.enum.1": "Light: Markdown Reader light palette (nb_convert.py --theme light)",
   "config.pdfTheme.enum.2": "Dark: Markdown Reader dark palette (nb_convert.py --theme dark)",
-  "config.pdfTheme.enum.3": "Indigo: light page with an indigo bar beside headings, flat tables with a soft header, quotes as tinted boxes, and inline code chips",
+  "config.pdfTheme.enum.3": "Indigo: light page with an indigo bar beside headings, flat tables with a soft header, quotes as tinted boxes (feedback notes coloured by kind), and inline code chips",
   "config.codeTheme.description": "Syntax highlighting theme for source code cells. 'leekh' also restyles headings, tables, and outputs to match the A4 print layout when pdfTheme is 'default'.",
   "config.codeTheme.enum.0": "Markdown Reader Dark (nb_convert.py --code-theme dark)",
   "config.codeTheme.enum.1": "Markdown Reader Light (nb_convert.py --code-theme light)",

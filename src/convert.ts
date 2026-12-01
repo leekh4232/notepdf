@@ -659,6 +659,16 @@ ${config.frame === undefined ? `<div id="capture-root">${bodyHtml}</div>` : ''}
       add(r.top, Math.min(r.bottom, r.top + EDGE));
       add(Math.max(r.top, r.bottom - EDGE), r.bottom);
     });
+    // Boxes a page theme marks break-inside: avoid (indigo's quote boxes) move
+    // to the next page whole, as a browser prints them. One taller than a page
+    // is still cut: computeCuts ignores a box that starts at the page top.
+    root.querySelectorAll('blockquote, table, pre, figure, div').forEach((el) => {
+      const value = getComputedStyle(el).breakInside;
+      if (value === 'avoid' || value === 'avoid-page') {
+        const r = el.getBoundingClientRect();
+        add(r.top, r.bottom);
+      }
+    });
     // Lines of text, and inline code: its chip (padding, border) reaches past
     // the text rects of its line.
     const lines = [];
