@@ -4,7 +4,7 @@
 
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
-## [미배포]
+## [0.21.0] - 2026-12-01
 
 ### 추가
 - 피드백 문서의 `<!-- feedback ... kind=… -->` 주석 바로 뒤 인용문을 종류별 색 상자로 그립니다(`indigo` 테마). `verdict`는 파랑, `critical`은 빨강, `note`와 일반 인용문은 노랑입니다. 상자 첫 줄(`✏️ Feedback Note` 같은 이름표)은 9.5pt, 판정(`verdict`) 첫 줄은 11pt입니다.
@@ -14,6 +14,7 @@
 - `indigo` 테마의 글꼴을 본문 Noto Sans KR, 코드 D2Coding으로 바꿨습니다. 설치되어 있지 않으면 Noto Sans CJK KR · Apple SD Gothic Neo · 맑은 고딕(코드는 Menlo · Consolas)으로 그립니다.
 - `indigo` 테마의 표가 열 너비를 내용에 맞춰 나눕니다. 첫 열을 최소 너비로 줄이지 않습니다(`notepdf.tableNowrap`의 줄바꿈 규칙은 그대로).
 - `indigo` 테마의 글머리 기호를 브라우저와 같은 원(중첩 목록은 빈 원)으로 그리고, 글자와 간격을 띄웠습니다.
+- `indigo` 테마의 제목 위 여백을 넓혀 직전 문단과 더 띄웠습니다. h1 36px, h2 30px, h3 22px, h4 20px, h5 · h6 18px입니다(문서 맨 앞의 h1은 0).
 - `indigo` 테마의 인용 상자는 쪽 사이에서 나뉘지 않고 통째로 다음 쪽으로 넘어갑니다. 한 쪽보다 긴 상자만 나뉩니다.
 
 ## [0.20.1] - 2026-12-01
