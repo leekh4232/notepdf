@@ -3,28 +3,19 @@
 // column, and follows edits and setting changes.
 import * as vscode from 'vscode';
 import * as path from 'path';
-import * as os from 'os';
 import { promises as fs } from 'fs';
-import { buildDocumentHtml, buildPreviewHtml, localDate, PreviewLabels, readSettings } from './convert';
+import { buildDocumentHtml, buildPreviewHtml, localDate, PreviewActionGroup, PreviewLabels, readSettings } from './convert';
 
 const COMMAND = 'ipynb-pdf-converter.previewMarkdown';
 const RENDER_DELAY_MS = 300;
+// The zoom last chosen in a preview ('fit' or a scale), kept across sessions.
+const ZOOM_KEY = 'previewZoom';
 
 // One panel per file; running the command again reveals it.
 const panels = new Map<string, vscode.WebviewPanel>();
 const timers = new Map<string, NodeJS.Timeout>();
 
-// Renders a document (text given, so unsaved edits print too) to PDF bytes.
-export type MakePdf = (
-  filePath: string,
-  source: string,
-  token: vscode.CancellationToken,
-  onProgress: (message: string, fraction: number) => void
-) => Promise<Uint8Array>;
-let makePdf: MakePdf;
-
-export function registerPreview(context: vscode.ExtensionContext, log: (line: string) => void, toPdf: MakePdf): void {
-  makePdf = toPdf;
+export function registerPreview(context: vscode.ExtensionContext, log: (line: string) => void): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(COMMAND, (arg?: unknown) => {
       const uri = arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor?.document.uri;
@@ -59,8 +50,10 @@ function openPreview(context: vscode.ExtensionContext, filePath: string, log: (l
   panel.iconPath = vscode.Uri.joinPath(mediaRoot, 'icon.png');
   panels.set(filePath, panel);
   panel.webview.onDidReceiveMessage((msg) => {
-    if (msg?.type === 'print') {
-      void printDocument(filePath, log);
+    if (msg?.type === 'run' && actionGroups(true).some((g) => g.actions.some((a) => a.command === msg.command))) {
+      void runOnDocument(filePath, msg.command);
+    } else if (msg?.type === 'zoom' && isZoom(msg.zoom)) {
+      void context.globalState.update(ZOOM_KEY, msg.zoom);
     }
   });
   panel.onDidDispose(() => {
@@ -97,7 +90,7 @@ async function render(context: vscode.ExtensionContext, filePath: string, log: (
     const name = path.basename(filePath).replace(/\.md$/i, '');
     const vars = { file: name, name, date: localDate() };
     const body = await buildDocumentHtml(filePath, raw, settings, vars, (warning) => log(`⚠️ Preview: ${warning}`));
-    const html = await buildPreviewHtml(context.asAbsolutePath('media'), body, settings, panel.webview.cspSource, labels());
+    const html = await buildPreviewHtml(context.asAbsolutePath('media'), body, settings, panel.webview.cspSource, labels(), actionGroups(settings.teacherMode), savedZoom(context));
     // The panel may have closed while rendering.
     if (panels.get(filePath) === panel) {
       panel.webview.html = html;
@@ -107,10 +100,19 @@ async function render(context: vscode.ExtensionContext, filePath: string, log: (
   }
 }
 
-// The open editor's text, so the preview and print show edits before they are saved.
+// The open editor's text, so the preview shows edits before they are saved.
 async function currentText(filePath: string): Promise<string> {
   const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
   return open ? open.getText() : fs.readFile(filePath, 'utf-8');
+}
+
+function isZoom(value: unknown): value is string {
+  return value === 'fit' || (typeof value === 'string' && Number(value) >= 0.1 && Number(value) <= 5);
+}
+
+function savedZoom(context: vscode.ExtensionContext): string {
+  const value = context.globalState.get<string>(ZOOM_KEY);
+  return isZoom(value) ? value : 'fit';
 }
 
 function labels(): PreviewLabels {
@@ -119,39 +121,54 @@ function labels(): PreviewLabels {
     zoomIn: vscode.l10n.t('Zoom in'),
     fitWidth: vscode.l10n.t('Fit width'),
     outline: vscode.l10n.t('Outline'),
-    print: vscode.l10n.t('Print'),
     noHeadings: vscode.l10n.t('No headings'),
   };
 }
 
-// A VS Code webview cannot open the print dialog, so printing makes the PDF
-// (same pages as the convert command, unsaved edits included) in the temp
-// folder and opens it in the system's PDF viewer, where it is printed.
-async function printDocument(filePath: string, log: (line: string) => void): Promise<void> {
-  const name = path.basename(filePath).replace(/\.md$/i, '');
-  await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('Preparing {0} for printing', name), cancellable: true },
-    async (progress, token) => {
-      try {
-        let reached = 0;
-        const bytes = await makePdf(filePath, await currentText(filePath), token, (message, fraction) => {
-          const next = Math.round(fraction * 100);
-          progress.report({ message, increment: next - reached });
-          reached = next;
-        });
-        const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'notepdf-print-'));
-        const pdfPath = path.join(dir, `${name}.pdf`);
-        await fs.writeFile(pdfPath, bytes);
-        log(`🖨 Print: ${pdfPath}`);
-        await vscode.env.openExternal(vscode.Uri.file(pdfPath));
-      } catch (error) {
-        if (token.isCancellationRequested) {
-          return;
-        }
-        const message = error instanceof Error ? error.message : String(error);
-        log(`❌ Print: ${message}`);
-        vscode.window.showErrorMessage(vscode.l10n.t('Could not prepare the document for printing: {0}', message));
-      }
-    }
-  );
+// The conversions of the right-click menus, as toolbar buttons. The teacher
+// ones follow notepdf.teacherMode, as in the menus.
+function actionGroups(teacherMode: boolean): PreviewActionGroup[] {
+  const plain = vscode.l10n.t('Plain');
+  const password = vscode.l10n.t('Password');
+  const teacher = vscode.l10n.t('Teacher');
+  const teacherPassword = vscode.l10n.t('Teacher + Password');
+  const group = (label: string, prefix: string, titles: string[]): PreviewActionGroup => ({
+    label,
+    actions: [
+      { command: prefix, label: plain, title: titles[0] },
+      { command: `${prefix}WithPassword`, label: password, title: titles[1] },
+      ...(teacherMode
+        ? [
+            { command: `${prefix}Teacher`, label: teacher, title: titles[2] },
+            { command: `${prefix}TeacherWithPassword`, label: teacherPassword, title: titles[3] },
+          ]
+        : []),
+    ],
+  });
+  return [
+    group(vscode.l10n.t('PDF'), 'ipynb-pdf-converter.convertToPdf', [
+      vscode.l10n.t('Convert to PDF'),
+      vscode.l10n.t('Convert to PDF (with Password)'),
+      vscode.l10n.t('Convert to PDF (Teacher)'),
+      vscode.l10n.t('Convert to PDF (Teacher, with Password)'),
+    ]),
+    group(vscode.l10n.t('Note Area'), 'ipynb-pdf-converter.addNotes', [
+      vscode.l10n.t('Add Note Area (PDF)'),
+      vscode.l10n.t('Add Note Area (PDF, with Password)'),
+      vscode.l10n.t('Add Note Area (Teacher)'),
+      vscode.l10n.t('Add Note Area (Teacher, with Password)'),
+    ]),
+  ];
+}
+
+// Runs the same command as the right-click menu on the file, so the result
+// lands where that command puts it (next to the source unless
+// notepdf.outputDirectory is set). The commands read the file from disk, so
+// unsaved edits are saved first.
+async function runOnDocument(filePath: string, command: string): Promise<void> {
+  const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
+  if (open?.isDirty && !(await open.save())) {
+    return;
+  }
+  await vscode.commands.executeCommand(command, vscode.Uri.file(filePath));
 }

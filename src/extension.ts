@@ -65,13 +65,7 @@ export function activate(context: vscode.ExtensionContext): void {
     return buffer;
   });
 
-  registerPreview(context, (line) => outputChannel.appendLine(line), async (filePath, source, token, onProgress) => {
-    const settings = readSettings(vscode.workspace.getConfiguration('notepdf'));
-    const baseName = path.basename(filePath).replace(/\.md$/i, '');
-    const vars = { file: baseName, name: baseName, date: localDate() };
-    const { buffer } = await producePdf(hostFor(context, token), filePath, settings, vars, undefined, undefined, onProgress, source);
-    return buffer;
-  });
+  registerPreview(context, (line) => outputChannel.appendLine(line));
 
   context.subscriptions.push(vscode.window.registerUriHandler({ handleUri: (uri) => handleConvertUri(context, uri) }));
 

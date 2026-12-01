@@ -50,8 +50,19 @@
   "Zoom in": "확대",
   "Fit width": "폭에 맞춤",
   "Outline": "개요",
-  "Print": "인쇄",
   "No headings": "제목이 없습니다",
-  "Preparing {0} for printing": "{0} 인쇄 준비 중",
-  "Could not prepare the document for printing: {0}": "인쇄할 문서를 만들지 못했습니다: {0}"
+  "Convert to PDF": "PDF로 변환",
+  "Plain": "기본",
+  "Password": "비밀번호",
+  "Teacher": "강사 마크",
+  "Teacher + Password": "강사 마크·비밀번호",
+  "PDF": "PDF 변환",
+  "Note Area": "필기 영역",
+  "Convert to PDF (with Password)": "PDF로 변환 (비밀번호)",
+  "Convert to PDF (Teacher)": "PDF로 변환 (강사 마크)",
+  "Convert to PDF (Teacher, with Password)": "PDF로 변환 (강사 마크, 비밀번호)",
+  "Add Note Area (PDF)": "필기 영역 추가 (PDF)",
+  "Add Note Area (PDF, with Password)": "필기 영역 추가 (PDF, 비밀번호)",
+  "Add Note Area (Teacher)": "필기 영역 추가 (강사 마크)",
+  "Add Note Area (Teacher, with Password)": "필기 영역 추가 (강사 마크, 비밀번호)"
 }
