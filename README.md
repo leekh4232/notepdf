@@ -156,7 +156,7 @@ node $cli convert 문서.md
 
 ```json
 {
-  "notepdf.pdfTheme": "light",
+  "notepdf.pdfTheme": "indigo",
   "notepdf.codeTheme": "mdr-dark",
   "notepdf.pdfPageSize": "A4",
   "notepdf.pdfPageOrientation": "portrait",
@@ -178,7 +178,7 @@ node $cli convert 문서.md
 
 | 설정 | 기본값 | 설명 |
 |:--|:--|:--|
-| `pdfTheme` | `light` | `light` · `dark`는 Markdown Reader 팔레트(`nb_convert.py --theme`와 동일, `dark`는 여백까지 어두움). `default`는 GitHub 문서 스타일. 코드 셀은 항상 `codeTheme`을 따름 |
+| `pdfTheme` | `indigo` | `indigo` · `light` · `dark` · `default` 가운데 하나. `light` · `dark`는 Markdown Reader 팔레트(`nb_convert.py --theme`와 동일, `dark`는 여백까지 어두움). `indigo`는 밝은 종이에 남색 강조선 제목 · 머리 줄만 옅게 칠한 표 · 색 박스 인용문 · 칩 모양 인라인 코드. `default`는 GitHub 문서 스타일. 코드 셀은 항상 `codeTheme`을 따름 |
 | `codeTheme` | `mdr-dark` | `nb_convert.py --code-theme dark`와 동일. `mdr-light` · `dracula` · `github` · `github-dark` · `atom-one-light` · `atom-one-dark` · `monokai` · `nord` · `vs2015` · `leekh`(`default` 테마에서 제목·표·출력까지 A4 인쇄 스타일로) |
 | `pdfPageSize` | `A4` | `A3` · `A5` · `B4`(JIS 257×364 mm) · `B5`(JIS 182×257 mm) · `Letter` · `Legal` · `Widescreen`(16:9 슬라이드, 가로 방향과 함께) · 태블릿 `iPadPro13` · `iPadPro11` · `iPadAir13` · `iPad11`(iPad/iPad Air 11") · `iPadMini` · `GalaxyTabS11`(11") · `GalaxyTabS11Ultra`(S11 Ultra/S12 Ultra). 태블릿은 화면의 논리 크기(CSS px, 예: Galaxy Tab S11 = 800×1280)라 100%에서 화면에 꽉 참 |
 | `pdfPageOrientation` | `portrait` | `landscape` |

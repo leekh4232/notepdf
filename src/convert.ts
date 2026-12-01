@@ -105,7 +105,7 @@ export interface Settings {
 // Mirrors the defaults declared in package.json.
 export function defaultSettings(): Settings {
   return {
-    pdfTheme: 'light',
+    pdfTheme: 'indigo',
     codeTheme: 'mdr-dark',
     pdfPageSize: 'A4',
     pdfPageOrientation: 'portrait',
@@ -504,6 +504,7 @@ export async function buildCaptureHtml(
         readAssetCached(asset('themes', `${themeKey}.css`)),
         readAssetCached(asset('styles.css')),
         readAssetCached(asset('page-themes', 'mdr-overrides.css')),
+        ...(pageTheme.info.sheet ? [readAssetCached(asset('page-themes', pageTheme.info.sheet))] : []),
       ]
     : [
         readAssetCached(asset('github-markdown.css')),
@@ -544,7 +545,10 @@ export async function buildCaptureHtml(
   const htmlAttrs =
     ` data-table-nowrap="${settings.tableNowrap}"` +
     (settings.showLineNumbers !== 'auto' ? ` data-line-numbers="${settings.showLineNumbers}"` : '') +
-    (isMdr ? ` data-mdr-theme="${pageTheme.key}" data-mdr-code-block-theme="${codeBlockTheme}"` : '');
+    (isMdr
+      ? ` data-mdr-theme="${pageTheme.info.palette ?? pageTheme.key}"` +
+        ` data-page-theme="${pageTheme.key}" data-mdr-code-block-theme="${codeBlockTheme}"`
+      : '');
   const bodyAttrs = isMdr ? ' class="mdr-pre mdr"' : '';
   const content = isMdr ? `<article class="mdr-content">${bodyHtml}</article>` : bodyHtml;
 

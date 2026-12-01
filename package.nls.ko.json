@@ -10,6 +10,7 @@
   "config.pdfTheme.enum.0": "Default: GitHub 문서 스타일 (github-markdown.css)",
   "config.pdfTheme.enum.1": "Light: Markdown Reader 밝은 팔레트 (nb_convert.py --theme light)",
   "config.pdfTheme.enum.2": "Dark: Markdown Reader 어두운 팔레트 (nb_convert.py --theme dark)",
+  "config.pdfTheme.enum.3": "Indigo: 밝은 종이에 남색 강조선 제목, 머리 줄만 옅게 칠한 표, 색 박스 인용문, 칩 모양 인라인 코드",
   "config.codeTheme.description": "코드 셀 구문 강조 테마. 'leekh'는 pdfTheme이 'default'일 때 제목·표·출력도 A4 인쇄 스타일로 함께 꾸밉니다.",
   "config.codeTheme.enum.0": "Markdown Reader Dark (nb_convert.py --code-theme dark)",
   "config.codeTheme.enum.1": "Markdown Reader Light (nb_convert.py --code-theme light)",

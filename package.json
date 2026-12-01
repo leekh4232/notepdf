@@ -224,16 +224,18 @@
         "properties": {
           "notepdf.pdfTheme": {
             "type": "string",
-            "default": "light",
+            "default": "indigo",
             "enum": [
               "default",
               "light",
-              "dark"
+              "dark",
+              "indigo"
             ],
             "enumDescriptions": [
               "%config.pdfTheme.enum.0%",
               "%config.pdfTheme.enum.1%",
-              "%config.pdfTheme.enum.2%"
+              "%config.pdfTheme.enum.2%",
+              "%config.pdfTheme.enum.3%"
             ],
             "description": "%config.pdfTheme.description%"
           },

@@ -4,6 +4,14 @@
 
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
+## [0.20.0] - 2026-12-01
+
+### 추가
+- 페이지 테마 `indigo`를 추가했습니다(`notepdf.pdfTheme: "indigo"`). 밝은 종이에 남색 강조선이 붙은 제목, 머리 줄만 옅게 칠한 표, 둥근 색 박스로 보이는 인용문, 칩 모양의 인라인 코드로 문서를 그립니다. 코드 셀은 `codeTheme`을 따릅니다.
+
+### 변경
+- `notepdf.pdfTheme`의 기본값을 `light`에서 `indigo`로 바꿨습니다. 예전 모양을 쓰려면 `"notepdf.pdfTheme": "light"`로 설정합니다.
+
 ## [0.19.1] - 2026-11-30
 
 ### 변경

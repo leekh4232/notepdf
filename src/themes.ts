@@ -100,19 +100,26 @@ export function resolveTheme(name: string | undefined): { key: string; info: The
 
 // Page (document) themes, mirroring nb_convert.py's --theme. 'default' is the
 // GitHub look (github-markdown.css + styles.css); 'light'/'dark' are the Markdown
-// Reader palettes in media/page-themes/mdr.css. `background` repeats that
+// Reader palettes in media/page-themes/mdr.css; 'indigo' restyles the light
+// palette with its own sheet. `background` repeats that
 // palette's --bg-base so html2canvas and the PDF assembly can paint the paper color.
 export interface PageThemeInfo {
   label: string;
   background: string;
+  // Markdown Reader palette this theme renders with (defaults to its own key).
+  palette?: 'light' | 'dark';
+  // Extra sheet in media/page-themes/ loaded after mdr-overrides.css.
+  sheet?: string;
 }
 
-export const DEFAULT_PAGE_THEME = 'light';
+export const DEFAULT_PAGE_THEME = 'indigo';
 
 export const PAGE_THEMES: Record<string, PageThemeInfo> = {
   default: { label: 'Default (GitHub)', background: '#ffffff' },
   light: { label: 'Light (Markdown Reader)', background: '#ffffff' },
   dark: { label: 'Dark (Markdown Reader)', background: '#0f1014' },
+  // Light Markdown Reader base restyled by media/page-themes/indigo.css.
+  indigo: { label: 'Indigo', background: '#ffffff', palette: 'light', sheet: 'indigo.css' },
 };
 
 export function resolvePageTheme(name: string | undefined): { key: string; info: PageThemeInfo } {
