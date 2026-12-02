@@ -54,6 +54,8 @@ function openPreview(context: vscode.ExtensionContext, filePath: string, log: (l
   panel.webview.onDidReceiveMessage((msg) => {
     if (msg?.type === 'run' && actionGroups(true).some((g) => g.actions.some((a) => a.command === msg.command))) {
       void runOnDocument(filePath, msg.command);
+    } else if (msg?.type === 'reveal' && typeof msg.start === 'number' && typeof msg.end === 'number') {
+      void revealSource(filePath, msg, panel.viewColumn);
     } else if (msg?.type === 'zoom' && isZoom(msg.zoom)) {
       void context.globalState.update(ZOOM_KEY, msg.zoom);
     }
@@ -100,7 +102,7 @@ async function render(context: vscode.ExtensionContext, filePath: string, log: (
     const settings = readSettings(vscode.workspace.getConfiguration('notepdf'));
     const name = path.basename(filePath).replace(/\.md$/i, '');
     const vars = { file: name, name, date: localDate() };
-    const body = await buildDocumentHtml(filePath, raw, settings, vars, (warning) => log(`⚠️ Preview: ${warning}`));
+    const body = await buildDocumentHtml(filePath, raw, settings, vars, (warning) => log(`⚠️ Preview: ${warning}`), true);
     const html = await buildPreviewHtml(context.asAbsolutePath('media'), body, settings, panel.webview.cspSource, labels(), actionGroups(settings.teacherMode), savedZoom(context));
     // The panel may have closed while rendering.
     if (panels.get(filePath) === panel) {
@@ -115,6 +117,55 @@ async function render(context: vscode.ExtensionContext, filePath: string, log: (
 async function currentText(filePath: string): Promise<string> {
   const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
   return open ? open.getText() : fs.readFile(filePath, 'utf-8');
+}
+
+interface RevealRequest {
+  start: number; // first and last source line of the clicked block, 0-based
+  end: number;
+  line?: number | null; // the exact line, when the preview knows it (code blocks)
+  text?: string; // first line of the clicked item's text
+  word?: string; // the word the double click selected
+}
+
+// Opens the file in the preview's editor group with the cursor on the double
+// clicked spot: the line whose letters match the clicked item's text, then the
+// first line from there holding the clicked word, which is selected.
+async function revealSource(filePath: string, request: RevealRequest, column: vscode.ViewColumn | undefined): Promise<void> {
+  const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
+  const last = doc.lineCount - 1;
+  const clamp = (n: number) => Math.max(0, Math.min(last, Math.floor(n)));
+  const start = clamp(request.start);
+  const end = Math.max(start, clamp(request.end));
+  let line = typeof request.line === 'number' ? clamp(request.line) : start;
+  if (typeof request.line !== 'number') {
+    // Letters and digits only, so Markdown marks (**, -, |, #) do not matter.
+    const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '');
+    const want = letters(request.text ?? '').slice(0, 20);
+    if (want) {
+      for (let i = start; i <= end; i++) {
+        const have = letters(doc.lineAt(i).text);
+        if (have && (have.includes(want) || want.startsWith(have.slice(0, 20)))) {
+          line = i;
+          break;
+        }
+      }
+    }
+  }
+  const word = (request.word ?? '').split('\n')[0];
+  let column0 = -1;
+  if (word) {
+    for (let i = line; i <= end && column0 < 0; i++) {
+      column0 = doc.lineAt(i).text.indexOf(word);
+      if (column0 >= 0) {
+        line = i;
+      }
+    }
+  }
+  const text = doc.lineAt(line);
+  const from = new vscode.Position(line, column0 >= 0 ? column0 : text.firstNonWhitespaceCharacterIndex);
+  const to = column0 >= 0 ? from.translate(0, word.length) : from;
+  const editor = await vscode.window.showTextDocument(doc, { viewColumn: column ?? vscode.ViewColumn.Active, selection: new vscode.Selection(from, to) });
+  editor.revealRange(new vscode.Range(from, to), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 }
 
 function isZoom(value: unknown): value is string {

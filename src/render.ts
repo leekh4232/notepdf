@@ -105,9 +105,30 @@ function hasAnyTag(cell: Cell, tags: string[] | undefined): boolean {
 
 // Renders a standalone Markdown document, reusing the same notebook chrome so it
 // flows through the identical capture/theme pipeline as a .ipynb file.
-export function renderMarkdown(source: string): string {
-  const cell = markdownCellHtml(marked.parse(stripFrontMatter(source)) as string);
+// With sourceLines (the preview), each top-level block carries the 0-based
+// source lines it came from as data-line / data-line-end, so a double click
+// can open the file there. The PDF leaves them out.
+export function renderMarkdown(source: string, options: { sourceLines?: boolean } = {}): string {
+  const text = stripFrontMatter(source, options.sourceLines);
+  const cell = markdownCellHtml(options.sourceLines ? parseWithLines(text) : (marked.parse(text) as string));
   return `<div class="jp-Notebook">\n${cell}\n</div>`;
+}
+
+// Parses block by block; the raw text of the top-level tokens adds up to the
+// source, so counting its line breaks gives each block's lines.
+function parseWithLines(source: string): string {
+  const tokens = marked.lexer(source);
+  let line = 0;
+  return tokens
+    .map((token) => {
+      const start = line + (token.raw.match(/^\n*/)?.[0].length ?? 0);
+      line += (token.raw.match(/\n/g) ?? []).length;
+      const end = Math.max(start, line - (token.raw.match(/\n*$/)?.[0].length ?? 0));
+      const html = marked.parser(Object.assign([token], { links: tokens.links }));
+      // Raw HTML that opens with a comment (feedback markers) is left as is.
+      return html.replace(/^(\s*<[a-zA-Z][\w-]*)/, `$1 data-line="${start}" data-line-end="${end}"`);
+    })
+    .join('');
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -120,7 +141,9 @@ const YAML_MORE = /^(?:[ \t]+\S|#)/;
 // "---\nlayout: two-cols\n---". A per-slide block must hold only `key: value`
 // lines (plus indented or # lines) so ordinary rules around text survive;
 // blocks inside fenced code are left alone so syntax examples still print.
-function stripFrontMatter(source: string): string {
+// keepLines leaves a blank line for each line dropped, so line numbers still
+// match the file.
+function stripFrontMatter(source: string, keepLines = false): string {
   const lines = source.replace(/^\uFEFF/, '').split(/\r?\n/);
   const out: string[] = [];
   let fence = '';
@@ -144,7 +167,7 @@ function stripFrontMatter(source: string): string {
       out.push(line);
       continue;
     }
-    out.push('');
+    out.push(...(keepLines ? new Array<string>(end - i + 1).fill('') : ['']));
     i = end;
   }
   return out.join('\n');
@@ -175,10 +198,10 @@ function markdownCellHtml(html: string, cls = ''): string {
 // Feedback documents wrap each note in "<!-- feedback round=1 kind=note -->"
 // ... "<!-- /feedback -->". The kind (verdict, note, critical) becomes a class
 // on the quote that follows, so the page theme can colour the box by kind.
-const FEEDBACK_QUOTE = /(<!--\s*feedback\b[^>]*?\bkind=([\w-]+)[^>]*-->\s*)<blockquote>/g;
+const FEEDBACK_QUOTE = /(<!--\s*feedback\b[^>]*?\bkind=([\w-]+)[^>]*-->\s*)<blockquote([^>]*)>/g;
 
 function markFeedbackQuotes(html: string): string {
-  return html.replace(FEEDBACK_QUOTE, '$1<blockquote class="feedback feedback-$2">');
+  return html.replace(FEEDBACK_QUOTE, '$1<blockquote class="feedback feedback-$2"$3>');
 }
 
 function renderCell(cell: Cell, language: string, options: RenderOptions, cls: string): string {

@@ -330,10 +330,11 @@ export async function buildDocumentHtml(
   raw: string,
   settings: Settings,
   vars: Record<string, string>,
-  warn: (message: string) => void
+  warn: (message: string) => void,
+  sourceLines = false // the preview: mark Markdown blocks with their source lines
 ): Promise<string> {
   const rendered = filePath.toLowerCase().endsWith('.md')
-    ? renderMarkdown(raw)
+    ? renderMarkdown(raw, { sourceLines })
     : renderNotebook(JSON.parse(raw) as Notebook, {
         hideCodeCells: settings.hideCodeCells,
         hideOutputs: settings.hideOutputs,
@@ -837,6 +838,33 @@ ${actionGroups
       ticking = true;
       requestAnimationFrame(() => { ticking = false; markCurrent(); save(); });
     }
+  });
+
+  // Double click: ask the extension to open the file at this spot. Blocks carry
+  // their source lines (data-line, data-line-end); the clicked item's text and
+  // word let the extension find the exact line inside the block, and inside a
+  // code block the line is counted directly.
+  root.addEventListener('dblclick', (event) => {
+    const target = event.target instanceof Element ? event.target : event.target.parentElement;
+    const block = target && target.closest('[data-line]');
+    if (!block) return;
+    const start = Number(block.dataset.line);
+    const end = Number(block.dataset.lineEnd);
+    const selection = window.getSelection();
+    const word = selection ? selection.toString().trim() : '';
+    let line = null;
+    const pre = target.closest('pre');
+    if (pre === block && selection && selection.rangeCount) {
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      const at = selection.getRangeAt(0);
+      range.setEnd(at.startContainer, at.startOffset);
+      line = Math.min(end, start + range.toString().split('\\n').length);
+    }
+    const item = target.closest('li, td, th, dt, dd, p, h1, h2, h3, h4, h5, h6');
+    const source = item && block.contains(item) ? item : block;
+    const text = (source.innerText || '').split('\\n').map((t) => t.trim()).find((t) => t) || '';
+    vscode.postMessage({ type: 'reveal', start, end, line, text, word });
   });
 
   setOutline(state.outline);
