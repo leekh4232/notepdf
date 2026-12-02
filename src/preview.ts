@@ -9,6 +9,8 @@ import { buildDocumentHtml, buildPreviewHtml, localDate, PreviewActionGroup, Pre
 
 const COMMAND = 'ipynb-pdf-converter.previewMarkdown';
 const RENDER_DELAY_MS = 300;
+// How often an open preview checks the file for changes made outside VS Code.
+const POLL_MS = 500;
 // The zoom last chosen in a preview ('fit' or a scale), kept across sessions.
 const ZOOM_KEY = 'previewZoom';
 
@@ -60,16 +62,27 @@ function openPreview(context: vscode.ExtensionContext, filePath: string, log: (l
       void context.globalState.update(ZOOM_KEY, msg.zoom);
     }
   });
-  // Changes made outside VS Code. An open, unmodified editor reloads them and
-  // fires onDidChangeTextDocument too, but a file with no open editor does not.
-  const watcher = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(vscode.Uri.file(path.dirname(filePath)), path.basename(filePath))
-  );
-  const onDisk = (): void => schedule(context, filePath, log);
-  watcher.onDidChange(onDisk);
-  watcher.onDidCreate(onDisk);
+  // Changes made outside VS Code. VS Code's file watcher misses some (saves
+  // that replace the file, cloud folders such as Dropbox) and an editor in a
+  // background tab reloads only when shown, so the file's time and size are
+  // polled instead.
+  let stamp = '';
+  const check = async (): Promise<void> => {
+    try {
+      const stat = await fs.stat(filePath);
+      const next = `${stat.mtimeMs}:${stat.size}`;
+      if (stamp && next !== stamp) {
+        schedule(context, filePath, log);
+      }
+      stamp = next;
+    } catch {
+      // Missing for a moment while an editor replaces it; the next poll sees it.
+    }
+  };
+  void check();
+  const poll = setInterval(() => void check(), POLL_MS);
   panel.onDidDispose(() => {
-    watcher.dispose();
+    clearInterval(poll);
     panels.delete(filePath);
     clearTimeout(timers.get(filePath));
     timers.delete(filePath);
@@ -97,7 +110,7 @@ async function render(context: vscode.ExtensionContext, filePath: string, log: (
     return;
   }
   try {
-    // The open editor's text, so the preview shows edits before they are saved.
+    // Unsaved edits from the editor, otherwise the file on disk.
     const raw = await currentText(filePath);
     const settings = readSettings(vscode.workspace.getConfiguration('notepdf'));
     const name = path.basename(filePath).replace(/\.md$/i, '');
@@ -113,10 +126,11 @@ async function render(context: vscode.ExtensionContext, filePath: string, log: (
   }
 }
 
-// The open editor's text, so the preview shows edits before they are saved.
+// Unsaved edits come from the editor. Otherwise the file is read from disk: an
+// open editor may not have reloaded a change made outside VS Code yet.
 async function currentText(filePath: string): Promise<string> {
   const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
-  return open ? open.getText() : fs.readFile(filePath, 'utf-8');
+  return open?.isDirty ? open.getText() : fs.readFile(filePath, 'utf-8');
 }
 
 interface RevealRequest {
