@@ -1,6 +1,7 @@
 // Markdown preview in the PDF's page and code theme. Renders the open document
 // (unsaved edits included) with the same pipeline as the PDF, as one continuous
-// column, and follows edits and setting changes.
+// column, and follows edits, changes made to the file outside VS Code and
+// setting changes.
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { promises as fs } from 'fs';
@@ -37,14 +38,15 @@ export function registerPreview(context: vscode.ExtensionContext, log: (line: st
 function openPreview(context: vscode.ExtensionContext, filePath: string, log: (line: string) => void): void {
   const existing = panels.get(filePath);
   if (existing) {
-    existing.reveal(undefined, true);
+    existing.reveal(undefined, false);
     return;
   }
   const mediaRoot = vscode.Uri.joinPath(context.extensionUri, 'media');
   const panel = vscode.window.createWebviewPanel(
     'notepdfPreview',
     `Preview ${path.basename(filePath)}`,
-    { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+    // A tab in the current editor group, not a split.
+    { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
     { enableScripts: true, localResourceRoots: [mediaRoot] }
   );
   panel.iconPath = vscode.Uri.joinPath(mediaRoot, 'icon.png');
@@ -56,7 +58,16 @@ function openPreview(context: vscode.ExtensionContext, filePath: string, log: (l
       void context.globalState.update(ZOOM_KEY, msg.zoom);
     }
   });
+  // Changes made outside VS Code. An open, unmodified editor reloads them and
+  // fires onDidChangeTextDocument too, but a file with no open editor does not.
+  const watcher = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(vscode.Uri.file(path.dirname(filePath)), path.basename(filePath))
+  );
+  const onDisk = (): void => schedule(context, filePath, log);
+  watcher.onDidChange(onDisk);
+  watcher.onDidCreate(onDisk);
   panel.onDidDispose(() => {
+    watcher.dispose();
     panels.delete(filePath);
     clearTimeout(timers.get(filePath));
     timers.delete(filePath);
